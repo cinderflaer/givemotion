@@ -209,7 +209,7 @@ export class FramePage {
     }
     const b = this.browser;
     const targetParams = this._sharedBrowser && mode !== 'beginframe'
-      ? { url: 'about:blank' }
+      ? { url: 'about:blank', width, height, newWindow: true }
       : { url: 'about:blank', width, height, ...(mode === 'beginframe' ? { enableBeginFrameControl: true } : {}) };
     const { targetId } = await b.send('Target.createTarget', targetParams);
     this.targetId = targetId;

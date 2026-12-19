@@ -550,7 +550,8 @@ test('mcp concurrency & crash recovery: concurrent cold opens deduplicate, per-s
     assert.equal(await b.eval('document.querySelector("#title").textContent'), 'Tab B');
     assert.equal(await c.eval('document.querySelector("#title").textContent'), 'Tab C');
 
-    // 2. Concurrent operations on ONE session serialize cleanly via mutex without interleaving
+    // 2. Concurrent operations on ONE session serialize cleanly via mutex without interleaving,
+    // and rapid mixed 1x/0.5x/PNG captures with other tabs + standby open never stall
     const ops = await Promise.all([
       a.seek(0.2),
       a.capture({ format: 'jpeg', quality: 60 }),
@@ -563,6 +564,12 @@ test('mcp concurrency & crash recovery: concurrent cold opens deduplicate, per-s
     assert.equal(ops[2].time, 0.8);
     assert.ok(Math.abs(ops[3] - 0.8) < 0.01, 'eval saw time from preceding queued seek');
     assert.equal(ops[4].time, 1.0);
+    for (let i = 0; i < 6; i++) {
+      const f1 = await a.capture({ t: i * 0.1, format: 'jpeg', quality: 80 });
+      const f2 = await a.capture({ t: i * 0.1, format: 'jpeg', quality: 80, scale: 0.5 });
+      const f3 = await a.capture({ t: i * 0.1, format: 'png' });
+      assert.ok(f1.length > 100 && f2.length > 50 && f3.length > 100);
+    }
 
     // 2b. Concurrent opens with the SAME explicit id serialize cleanly without leaking handles/refs
     const [same1, same2] = await Promise.all([

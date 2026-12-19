@@ -157,8 +157,8 @@ export class BrowserPool {
       pending = (async () => {
         const args = [
           ...deps.chromeArgs({ kind: chrome.kind, beginFrame: mode === 'beginframe', gl, scale }),
-          // Remove headless 60 Hz display vsync wait in screenshot mode (~4.5x faster capture, identical pixels).
-          ...(mode === 'screenshot' ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : []),
+          // Remove headless 60 Hz frame-rate cap in screenshot mode (~4.5x faster capture, identical pixels).
+          ...(mode === 'screenshot' ? ['--disable-frame-rate-limit'] : []),
           '--window-size=1920,1080',
           ...(scale !== 1 ? [`--force-device-scale-factor=${scale}`] : []),
           'about:blank',
@@ -229,9 +229,6 @@ export class BrowserPool {
       });
       try {
         await page.start();
-        if (warmOrigin && entry.mode === 'screenshot') {
-          await page.s('Page.navigate', { url: `${warmOrigin}/__gm/blank` }).catch(() => {});
-        }
       } catch {
         await page.close().catch(() => {});
         return null;
