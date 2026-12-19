@@ -190,12 +190,23 @@ export function formatResultText(value, opts = {}) {
  * @param {string | null} rootDir
  */
 export function createPathResolver(cwd, rootDir) {
-  const absRoot = rootDir ? realpathSync(resolve(rootDir)) : null;
+  const lexRoot = rootDir ? resolve(rootDir) : null;
+  const absRoot = lexRoot ? realpathSync(lexRoot) : null;
+  // Normalize cwd through realpath when it exists so symlinked parent dirs (e.g. /tmp -> /private/tmp) match absRoot.
+  const normCwd = existsSync(cwd) ? realpathSync(cwd) : resolve(cwd);
 
   const isInsideRoot = (candidate) => {
     if (!absRoot) return true;
     const rel = relative(absRoot, candidate);
     return !(rel === '..' || rel.startsWith('..' + sep) || isAbsolute(rel));
+  };
+
+  /** Rebase an absolute path that enters via the lexical root alias onto `absRoot`. */
+  const rebaseLexRoot = (p) => {
+    if (!lexRoot || !absRoot || lexRoot === absRoot) return p;
+    if (p === lexRoot) return absRoot;
+    if (p.startsWith(lexRoot + sep)) return absRoot + p.slice(lexRoot.length);
+    return p;
   };
 
   /**
@@ -207,7 +218,8 @@ export function createPathResolver(cwd, rootDir) {
   const resolveSafe = (p, depth = 0) => {
     if (depth > 16) throw new Error(`Too many symlink levels resolving "${p}".`);
     const raw = String(p || '.');
-    const target = isAbsolute(raw) ? resolve(raw) : resolve(cwd, raw);
+    const rawAbs = isAbsolute(raw) ? resolve(raw) : resolve(normCwd, raw);
+    const target = rebaseLexRoot(rawAbs);
     if (!absRoot) return target;
     if (!isInsideRoot(target)) {
       throw new Error(`Path "${p}" is outside the allowed --root directory (${absRoot}).`);
@@ -220,7 +232,7 @@ export function createPathResolver(cwd, rootDir) {
       if (lst) {
         if (lst.isSymbolicLink()) {
           const linkTarget = readlinkSync(cur);
-          const resolvedLink = isAbsolute(linkTarget) ? resolve(linkTarget) : resolve(dirname(cur), linkTarget);
+          const resolvedLink = rebaseLexRoot(isAbsolute(linkTarget) ? resolve(linkTarget) : resolve(dirname(cur), linkTarget));
           const tail = relative(cur, target);
           const finalTarget = tail ? resolve(resolvedLink, tail) : resolvedLink;
           if (!isInsideRoot(resolvedLink) || !isInsideRoot(finalTarget)) {
@@ -243,7 +255,7 @@ export function createPathResolver(cwd, rootDir) {
     return target;
   };
 
-  if (absRoot) resolveSafe(cwd);
+  if (absRoot) resolveSafe(normCwd);
 
   return { resolveSafe, absRoot, isInsideRoot };
 }

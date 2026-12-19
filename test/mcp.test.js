@@ -255,10 +255,17 @@ test('mcp security: --root blocks traversal, existing & dangling symlinks, gm-in
   symlinkSync(outside, join(sandbox, 'link-dir'));
   symlinkSync(join(outside, 'secret.txt'), join(sandbox, 'link-file.txt'));
   symlinkSync(join(outside, 'dangling-new.txt'), join(sandbox, 'dangling.txt'));
+  // Also test accessing --root through a symlinked parent path (e.g. macOS /tmp -> /private/tmp)
+  const rootAlias = join(TMP, 'alias-subroot');
+  symlinkSync(sandbox, rootAlias);
   writeFileSync(join(sandbox, 'page.html'), `<!doctype html><html data-words="${join(outside, 'voice.json')}"><body></body></html>`);
 
   const sessions = new SessionManager({ defaultCwd: sandbox });
   try {
+    // Accessing root via its symlink alias works while still confining escapes
+    const viaAlias = await runExecute(`async () => gm.files.exists('page.html')`, { sessions, cwd: rootAlias, rootDir: rootAlias });
+    assert.equal(viaAlias.result, true);
+    await assert.rejects(() => runExecute(`async () => gm.files.read('link-file.txt')`, { sessions, cwd: rootAlias, rootDir: rootAlias }), /symlink outside the allowed --root/);
     // Inside root works & resolveInput clamps root inside --root despite parent package.json
     const w = await runExecute(`async () => {
       gm.files.write('ok.txt', 'hello');
